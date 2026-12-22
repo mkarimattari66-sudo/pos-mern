@@ -1,0 +1,3 @@
+{"name":"dukaan-pos-mern","private":true,"type":"module",
+"scripts":{"build":"vite build client","start":"node server.js","dev":"vite client"},
+"dependencies":{"express":"^4.21.0","mongoose":"^8.8.0","jsonwebtoken":"^9.0.2","dotenv":"^16.4.5","react":"^18.3.1","react-dom":"^18.3.1","html5-qrcode":"^2.3.8","vite":"^6.0.0"}}
