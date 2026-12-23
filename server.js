@@ -11,7 +11,18 @@ const app=express()
 app.use(express.json({limit:'8mb'}))
 app.use(express.urlencoded({extended:false}))
 const authed=req=>{try{jwt.verify((req.headers.cookie||'').match(/(?:^|; )t=([^;]+)/)[1],JWT_SECRET);return true}catch{return false}}
-const login=msg=>`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Shop Manager Pro</title><body style="font:18px system-ui;max-width:320px;margin:60px auto;padding:16px"><h2>Shop Manager Pro</h2><p>${msg}</p><form method="post" action="/login"><input type="password" name="password" placeholder="Password" style="width:100%;padding:12px;box-sizing:border-box" required><button style="width:100%;padding:12px;margin-top:8px">Login</button></form>`
+const login=msg=>`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Shop Manager Pro</title>
+<style>*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:20px;font:16px system-ui,sans-serif;background:radial-gradient(circle at 15% 10%,#6d65ff,transparent 45%),radial-gradient(circle at 90% 90%,#22c3a6,transparent 40%),#111736}
+.c{width:100%;max-width:380px;background:#fff;color:#141a2e;border-radius:24px;padding:34px 28px;box-shadow:0 30px 60px #0006;text-align:center}
+.i{width:68px;height:68px;margin:auto;border-radius:20px;display:grid;place-items:center;font-size:34px;background:linear-gradient(135deg,#4f46e5,#22c3a6)}
+h1{margin:16px 0 4px;font-size:25px}p{margin:0 0 22px;color:#667089}label{display:block;text-align:left;font-size:13px;font-weight:600;margin-bottom:6px}
+input[name=password]{width:100%;font:inherit;padding:14px;border:1px solid #d9deea;border-radius:12px;background:#f7f8fc;color:#141a2e}
+.s{display:flex;gap:8px;align-items:center;margin:12px 0 18px;font-weight:400;color:#667089}
+button{width:100%;font:700 16px system-ui;padding:15px;border:0;border-radius:12px;color:#fff;background:linear-gradient(90deg,#4f46e5,#6d65ff);cursor:pointer}
+.e{color:#c4322b;background:#fdecea;border-radius:10px;padding:10px;margin-bottom:14px}</style>
+<body><main class="c"><div class="i">🛍️</div><h1>Shop Manager Pro</h1><p>Apni dukaan mein login karein</p>${msg?`<div class="e" role="alert">${msg}</div>`:''}
+<form method="post" action="/login"><label for="pw">Password</label><input id="pw" type="password" name="password" autocomplete="current-password" required autofocus>
+<label class="s"><input type="checkbox" onchange="pw.type=this.checked?'text':'password'"> Password dikhayein</label><button>Login</button></form></main>`
 let tries=0;setInterval(()=>tries=0,600000).unref()
 app.post('/login',(req,res)=>{
   if(tries>=10) return res.status(429).send(login('10 minute baad koshish karein'))
