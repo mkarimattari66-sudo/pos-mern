@@ -2,60 +2,37 @@ import 'dotenv/config'
 import express from 'express'
 import mongoose from 'mongoose'
 import jwt from 'jsonwebtoken'
+import fs from 'fs'
 const {MONGO_URI,APP_PASSWORD,JWT_SECRET,PORT=3000}=process.env
 if(!MONGO_URI||!APP_PASSWORD||!JWT_SECRET) throw new Error('.env mein MONGO_URI, APP_PASSWORD, JWT_SECRET likhein')
-const model=(n,s)=>mongoose.model(n,new mongoose.Schema(s))
-const Item=model('Item',{name:{type:String,required:true},price:{type:Number,min:0},stock:{type:Number,min:0},code:String})
-const Sale=model('Sale',{t:Date,lines:[{name:String,price:Number,n:Number}],disc:Number,total:Number,due:Number})
-const Khata=model('Khata',{t:Date,name:String,phone:String,amt:Number})
+// har record: path (_id), JSON text, aur badlao ka number (seq)
+const Doc=mongoose.model('ShopDoc',new mongoose.Schema({_id:String,json:String,seq:{type:Number,index:true},gone:Boolean}))
 const app=express()
-app.use(express.json())
-let tries=0; setInterval(()=>tries=0,600000).unref()
-app.post('/api/login',(req,res)=>{
-  if(tries>=10) return res.status(429).json({error:'10 minute baad koshish karein'})
-  if(req.body.password!==APP_PASSWORD){tries++;return res.status(401).json({error:'Password ghalat hai'})}
-  res.json({token:jwt.sign({},JWT_SECRET,{expiresIn:'30d'})})
+app.use(express.json({limit:'8mb'}))
+app.use(express.urlencoded({extended:false}))
+const authed=req=>{try{jwt.verify((req.headers.cookie||'').match(/(?:^|; )t=([^;]+)/)[1],JWT_SECRET);return true}catch{return false}}
+const login=msg=>`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Shop Manager Pro</title><body style="font:18px system-ui;max-width:320px;margin:60px auto;padding:16px"><h2>Shop Manager Pro</h2><p>${msg}</p><form method="post" action="/login"><input type="password" name="password" placeholder="Password" style="width:100%;padding:12px;box-sizing:border-box" required><button style="width:100%;padding:12px;margin-top:8px">Login</button></form>`
+let tries=0;setInterval(()=>tries=0,600000).unref()
+app.post('/login',(req,res)=>{
+  if(tries>=10) return res.status(429).send(login('10 minute baad koshish karein'))
+  if(req.body.password!==APP_PASSWORD){tries++;return res.status(401).send(login('Password ghalat hai'))}
+  res.cookie('t',jwt.sign({},JWT_SECRET,{expiresIn:'30d'}),{httpOnly:true,sameSite:'strict',secure:req.headers['x-forwarded-proto']=='https',maxAge:2592e6})
+  res.redirect('/')
 })
-app.use('/api',(req,res,next)=>{
-  try{jwt.verify((req.headers.authorization||'').slice(7),JWT_SECRET);next()}
-  catch{res.status(401).json({error:'Dobara login karein'})}
-})
-const h=f=>(req,res)=>f(req,res).catch(e=>res.status(400).json({error:e.message}))
-const pick=({name,price,stock,code})=>({name,price,stock,code})
-app.get('/api/data',h(async(_,res)=>{
-  const [items,sales,khata]=await Promise.all([Item.find(),Sale.find().sort({t:-1}).limit(500),Khata.find()])
-  res.json({items,sales,khata})
+app.get(['/','/index.html'],(req,res)=>{res.set('Cache-Control','no-store');authed(req)?res.type('html').send(fs.readFileSync('app.html','utf8')):res.send(login(''))})
+app.use(express.static('client/public'))
+app.use('/api',(req,res,next)=>authed(req)?next():res.status(401).json({code:'login-again'}))
+const h=f=>(req,res)=>f(req,res).catch(e=>res.status(400).json({code:e.message}))
+let seq=0,queue=Promise.resolve()
+const write=(path,change)=>(queue=queue.catch(()=>{}).then(()=>Doc.updateOne({_id:path},{...change,seq:++seq},{upsert:true})))
+app.get('/api/db',h(async(req,res)=>{
+  const since=+req.query.since||0
+  await queue.catch(()=>{})
+  const rows=await Doc.find({seq:{$gt:since}}).sort({seq:1}).lean()
+  res.json({seq:rows.length?rows.at(-1).seq:since,rows:rows.map(r=>({path:r._id,json:r.json,gone:r.gone}))})
 }))
-app.post('/api/items',h(async(req,res)=>res.json(await Item.create(pick(req.body)))))
-app.put('/api/items/:id',h(async(req,res)=>res.json(await Item.findByIdAndUpdate(req.params.id,pick(req.body),{runValidators:true}))))
-app.delete('/api/items/:id',h(async(req,res)=>res.json(await Item.findByIdAndDelete(req.params.id))))
-app.post('/api/sales',h(async(req,res)=>{
-  const {cart,disc=0,cash=0,udhaar,name,phone}=req.body
-  let sale
-  // transaction: stock, sale aur khata ek saath save hon ya kuch bhi nahi
-  await mongoose.connection.transaction(async session=>{
-    const lines=[]
-    for(const {id,n} of cart){
-      if(!Number.isInteger(n)||n<1) throw new Error('Quantity ghalat hai')
-      const i=await Item.findOneAndUpdate({_id:id,stock:{$gte:n}},{$inc:{stock:-n}},{session})
-      if(!i) throw new Error('Stock kam hai')
-      lines.push({name:i.name,price:i.price,n})
-    }
-    if(!lines.length) throw new Error('Cart khali hai')
-    const total=Math.max(0,lines.reduce((s,l)=>s+l.price*l.n,0)-Math.max(0,disc))
-    const due=udhaar?Math.max(0,total-cash):0
-    if(udhaar&&!name) throw new Error('Customer ka naam likhein')
-    if(!udhaar&&cash&&cash<total) throw new Error('Cash kam hai')
-    ;[sale]=await Sale.create([{t:new Date(),lines,disc,total,due}],{session})
-    if(due) await Khata.create([{t:sale.t,name,phone,amt:due}],{session})
-  })
-  res.json(sale)
-}))
-app.post('/api/khata',h(async(req,res)=>{
-  const {name,amount}=req.body
-  if(!name||!(amount>0)) throw new Error('Raqam sahi likhein')
-  res.json(await Khata.create({t:new Date(),name,amt:-amount}))
-}))
-app.use(express.static('client/dist'))
+app.put('/api/db',h(async(req,res)=>{await write(req.body.path,{json:req.body.json,gone:false});res.json({})}))
+app.delete('/api/db',h(async(req,res)=>{await write(req.body.path,{json:null,gone:true});res.json({})}))
 await mongoose.connect(MONGO_URI)
+seq=(await Doc.findOne().sort({seq:-1}).lean())?.seq||0
 app.listen(PORT,()=>console.log('http://localhost:'+PORT))
