@@ -4,8 +4,8 @@ import mongoose from 'mongoose'
 import jwt from 'jsonwebtoken'
 import fs from 'fs'
 const {MONGO_URI,APP_PASSWORD,JWT_SECRET,PORT=3000}=process.env
-if(!MONGO_URI||!APP_PASSWORD||!JWT_SECRET) throw new Error('.env mein MONGO_URI, APP_PASSWORD, JWT_SECRET likhein')
-// har record: path (_id), JSON text, aur badlao ka number (seq)
+if(!MONGO_URI||!APP_PASSWORD||!JWT_SECRET) throw new Error('Set MONGO_URI, APP_PASSWORD and JWT_SECRET')
+// each record: path (_id), JSON text and change number (seq)
 const Doc=mongoose.model('ShopDoc',new mongoose.Schema({_id:String,json:String,seq:{type:Number,index:true},gone:Boolean}))
 const app=express()
 app.use(express.json({limit:'8mb'}))
@@ -20,16 +20,17 @@ input[name=password]{width:100%;font:inherit;padding:14px;border:1px solid #d9de
 .s{display:flex;gap:8px;align-items:center;margin:12px 0 18px;font-weight:400;color:#667089}
 button{width:100%;font:700 16px system-ui;padding:15px;border:0;border-radius:12px;color:#fff;background:linear-gradient(90deg,#4f46e5,#6d65ff);cursor:pointer}
 .e{color:#c4322b;background:#fdecea;border-radius:10px;padding:10px;margin-bottom:14px}</style>
-<body><main class="c"><div class="i">🛍️</div><h1>Shop Manager Pro</h1><p>Apni dukaan mein login karein</p>${msg?`<div class="e" role="alert">${msg}</div>`:''}
+<body><main class="c"><div class="i">🛍️</div><h1>Shop Manager Pro</h1><p>Sign in to your shop</p>${msg?`<div class="e" role="alert">${msg}</div>`:''}
 <form method="post" action="/login"><label for="pw">Password</label><input id="pw" type="password" name="password" autocomplete="current-password" required autofocus>
-<label class="s"><input type="checkbox" onchange="pw.type=this.checked?'text':'password'"> Password dikhayein</label><button>Login</button></form></main>`
+<label class="s"><input type="checkbox" onchange="pw.type=this.checked?'text':'password'"> Show password</label><button>Login</button></form></main>`
 let tries=0;setInterval(()=>tries=0,600000).unref()
 app.post('/login',(req,res)=>{
-  if(tries>=10) return res.status(429).send(login('10 minute baad koshish karein'))
-  if(req.body.password!==APP_PASSWORD){tries++;return res.status(401).send(login('Password ghalat hai'))}
+  if(tries>=10) return res.status(429).send(login('Try again after 10 minutes'))
+  if(req.body.password!==APP_PASSWORD){tries++;return res.status(401).send(login('Wrong password'))}
   res.cookie('t',jwt.sign({},JWT_SECRET,{expiresIn:'30d'}),{httpOnly:true,sameSite:'strict',secure:req.headers['x-forwarded-proto']=='https',maxAge:2592e6})
   res.redirect('/')
 })
+app.post('/logout',(req,res)=>{res.clearCookie('t');res.json({})})
 app.get(['/','/index.html'],(req,res)=>{res.set('Cache-Control','no-store');authed(req)?res.type('html').send(fs.readFileSync('app.html','utf8')):res.send(login(''))})
 app.use(express.static('client/public'))
 app.use('/api',(req,res,next)=>authed(req)?next():res.status(401).json({code:'login-again'}))
