@@ -566,4 +566,46 @@ const draw=window.render;
 window.render=function(){if(tab!='admin')open=false;draw()};
 })();
 </script>
+<script>
+// supplier list: add once, then pick it in Stock In
+(()=>{
+let names=[],db;
+const draw=window.render,el=i=>document.getElementById(i);
+const all=()=>[...new Set([...names,...D.inv.map(i=>i.supplier),...D.buys.map(b=>b.supplier)].filter(Boolean))].sort((a,b)=>a.localeCompare(b));
+const save=()=>db?db.doc('lists/suppliers').set({names}).catch(()=>alert('Supplier list not saved. Check your connection.')):alert('Still connecting. Please try again.');
+function add(raw){
+  const n=(raw||'').trim();if(!n)return'';
+  const old=all().find(x=>x.toLowerCase()==n.toLowerCase());if(old)return old;
+  if(!db){save();return''}
+  names.push(n);save();return n;
+}
+function fill(sel,value){
+  sel.innerHTML='<option value="">Select supplier</option>'+all().map(n=>`<option value="${esc(n)}">${esc(n)}</option>`).join('')+'<option value="__new">+ Add new supplier</option>';
+  sel.value=value||'';
+}
+function ui(){
+  const m=el('m');
+  if(tab=='add'&&el('s')){
+    let sel=el('s');
+    if(sel.tagName!='SELECT'){sel=document.createElement('select');sel.id='s';el('s').replaceWith(sel)}
+    fill(sel,sel.value);
+    sel.onchange=()=>{if(sel.value=='__new')fill(sel,add(prompt('New supplier name')))};
+  }
+  if(tab=='sup'){
+    const typed=el('sn')?.value||'';el('supadd')?.remove();
+    const used=new Set([...D.inv.map(i=>i.supplier),...D.buys.map(b=>b.supplier)]);
+    const c=document.createElement('div');c.className='card';c.id='supadd';
+    c.innerHTML=`<h2>Add supplier</h2><form class="row"><label>Supplier name<input id="sn" required></label><button class="b">Add supplier</button></form><div></div>`;
+    names.filter(n=>!used.has(n)).forEach(n=>{
+      const b=document.createElement('button');b.type='button';b.className='s';b.textContent=n+' ✕';b.style.margin='8px 6px 0 0';
+      b.onclick=()=>{if(confirm('Remove '+n+'?')){names=names.filter(x=>x!=n);save();ui()}};c.lastChild.append(b);
+    });
+    m.querySelector('h1').after(c);el('sn').value=typed;
+    c.querySelector('form').onsubmit=e=>{e.preventDefault();if(add(el('sn').value)){el('sn').value='';ui()}};
+  }
+}
+window.render=function(){draw();ui()};
+claude.use('db').then(d=>{db=d;d.doc('lists/suppliers').onSnapshot(s=>{names=s.exists?s.data().names:[];ui()},()=>{})});
+})();
+</script>
 </body></html>
