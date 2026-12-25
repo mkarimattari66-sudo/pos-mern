@@ -608,4 +608,54 @@ window.render=function(){draw();ui()};
 claude.use('db').then(d=>{db=d;d.doc('lists/suppliers').onSnapshot(s=>{names=s.exists?s.data().names:[];ui()},()=>{})});
 })();
 </script>
+<script>
+// customer advance payments (kept in the customer payment ledger)
+(()=>{
+const el=i=>document.getElementById(i),draw=window.render,list=window.vCust;
+const entry=(cust,ph,amt)=>{D.cp.push({id:'p'+Date.now(),date:today(),cust,ph,amt,adv:true});save()};
+window.vCust=function(){
+  list();
+  if(tab!='cust'||cusel)return;
+  const m=custs(),h=el('m').querySelector('h1'),total=Object.values(m).reduce((a,o)=>a+Math.max(0,-o.bal),0);
+  const c=document.createElement('div');c.className='card';c.id='advbox';
+  c.innerHTML=`<h2>Receive advance payment</h2><p>Total advance held: <b>${rs(total)}</b></p><form class="row"><label>Customer name<input id="an" list="anl" required></label><label>Phone<input id="ap" inputmode="tel"></label><label>Amount (Rs.)<input id="aa" type="number" min="1" required></label><button class="b gd">Save advance</button></form><datalist id="anl">${Object.values(m).map(o=>`<option value="${esc(o.name)}">`).join('')}</datalist>`;
+  h.after(c);
+  c.querySelector('form').onsubmit=e=>{e.preventDefault();const n=el('an').value.trim(),a=+el('aa').value;if(!n||!(a>0))return;entry((m[ck(n)]||{}).name||n,el('ap').value.trim(),a);vCust()};
+  el('m').querySelectorAll('table tr').forEach((tr,i)=>{
+    if(!i)return;const o=m[CK[i-1]];if(!o||!(o.bal<0))return;
+    tr.cells[4].textContent='Advance '+rs(-o.bal);
+    const b=document.createElement('button');b.className='s';b.textContent='Return advance';
+    b.onclick=()=>{const a=+prompt('Amount to return to '+o.name,-o.bal);if(a>0&&a<=-o.bal){entry(o.name,o.ph,-a);vCust()}};
+    tr.cells[5].append(' ',b);
+  });
+};
+// on the sale screen, show the advance of the typed customer
+function hint(){
+  const c=el('cu');if(!c)return;
+  let n=el('advh');if(!n){n=document.createElement('p');n.id='advh';n.setAttribute('role','status');c.closest('.card')?.append(n)}
+  const o=custs()[ck(c.value)];
+  n.textContent=o&&o.bal<0?`${o.name} has an advance of ${rs(-o.bal)}. Choose Payment: Credit to use it. Enter in "Paid now" only the new cash received.`:'';
+}
+document.addEventListener('input',e=>{if(e.target.id=='cu')hint()});
+window.render=function(){draw();hint()};
+})();
+</script>
+<script>
+// short sales Excel: one row per item sold
+window.exportSales=async function(){
+  const X=window.XLSX;
+  if(!X){alert('Excel tool did not load. Check your internet and try again.');return}
+  const head=['Receipt','Date','Month','Customer','Phone','Payment','Status','Item','Category','Size','Supplier','Qty','Cost','Total Cost','Price Per Item','Total Price Item','Line profit','Receipt discount'];
+  const serial=d=>(Date.parse(d+'T00:00:00Z')-Date.UTC(1899,11,30))/864e5;
+  const rows=[];
+  D.sales.forEach(s=>s.items.forEach(c=>rows.push([s.no,serial(s.date),s.date.slice(5,7)+'-'+s.date.slice(0,4),s.cust||'',s.ph||'',s.pay||'Cash',s.void?'Refunded':'OK',c.name,c.cat||'',c.size||'',c.supplier||'',c.qty,c.cost,c.qty*c.cost,c.price,c.qty*c.price,c.qty*(c.price-c.cost),s.ds||0])));
+  if(!rows.length){alert('No sales to export yet.');return}
+  const ws=X.utils.aoa_to_sheet([head,...rows]);
+  ws['!cols']=head.map((h,i)=>({wch:Math.min(40,Math.max(h.length,...rows.map(r=>i==1?9:String(r[i]).length))+2)}));
+  rows.forEach((r,n)=>head.forEach((h,i)=>{const c=ws[X.utils.encode_cell({r:n+1,c:i})];if(!c)return;if(i==1)c.z='d-mmm-yy';else if(i>=11)c.z='#,##0;-#,##0;"-"'}));
+  ws['!autofilter']={ref:ws['!ref']};
+  const wb=X.utils.book_new();X.utils.book_append_sheet(wb,ws,'Sales');
+  try{const dl=await window.claude.use('downloads');await dl.save({filename:'Sales-'+today()+'.xlsx',data:new Blob([X.write(wb,{type:'array',bookType:'xlsx'})])})}catch(e){alert('Could not save the file.')}
+};
+</script>
 </body></html>
