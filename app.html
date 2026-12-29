@@ -153,7 +153,7 @@ function cartV(){const keep=['cu','ph','ds','pm','pa'].map(k=>$('#'+k)?.value);
   <button class="b gd w" onclick="done()" ${cart.length?'':'disabled'}>Complete sale</button>`;
   ['cu','ph','ds','pm','pa'].forEach((k,x)=>{if(keep[x]!=null&&keep[x]!==undefined)$('#'+k).value=keep[x]});payT()}
 function tots(){const t=calc();setTimeout(splitHint);$('#tt').innerHTML=`<div class="tot"><span>Subtotal</span><span>${rs(t.sub)}</span></div>${t.ds?`<div class="tot"><span>Discount</span><span>- ${rs(t.ds)}</span></div>`:''}${D.set.tax?`<div class="tot"><span>Tax ${D.set.tax}%</span><span>${rs(t.tx)}</span></div>`:''}<div class="tot big"><span>Total</span><span>${rs(t.tot)}</span></div>${$('#pm')?.value=='Credit'?`<div class="tot"><span>Paid now</span><span>${rs(Math.min(t.tot,+$('#pa').value||0))}</span></div><div class="tot"><span>Balance due</span><span class="low">${rs(t.tot-Math.min(t.tot,+$('#pa').value||0))}</span></div>`:''}`}
-function done(){if($('#pm').value=='Credit'&&!$('#cu').value.trim()){alert('Enter the customer name for a credit sale.');return}const t=calc(),sp=$('#pm').value=='Split',spCash=+spC||0;if(sp&&!(spCash>0&&spCash<t.tot)){alert('Enter a cash amount that is less than the total.');return}const s={no:nextNo(),date:today(),time:new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}),cust:$('#cu').value.trim(),ph:$('#ph').value.trim(),pay:$('#pm').value,
+function done(){if($('#pm').value=='Credit'&&!$('#cu').value.trim()){alert('Enter the customer name for a credit sale.');return}const t=calc(),sp=$('#pm').value=='Split',spCash=+spC||0;if(sp&&!(spCash>0&&spCash<t.tot)){alert('Enter a cash amount that is less than the total.');return}const s={id:newId(),no:nextNo(),date:today(),time:new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}),cust:$('#cu').value.trim(),ph:$('#ph').value.trim(),pay:$('#pm').value,
   items:cart.map(c=>{const i=ci(c);i.qty-=c.qty;return{id:i.id,name:i.name,size:i.size,sku:i.sku,supplier:i.supplier,brand:i.brand,type:i.type,cat:i.cat,cost:i.cost,price:i.price,qty:c.qty}}),sub:t.sub,ds:t.ds,tx:t.tx,total:t.tot};
   s.paid=s.pay=='Credit'?Math.min(t.tot,Math.max(0,+$('#pa').value||0)):t.tot;if(sp){s.pay='Cash + '+spM;s.split={m:spM,a:t.tot-spCash};spC=''}D.sales.push(s);cart=[];save();vPos();showR(s)}
 function showR(s){const f=(a,b)=>`<div class="ft"><span>${a}</span><span>${b}</span></div>`;
@@ -242,7 +242,7 @@ function exDone(){const o=D.sales.find(s=>s.no==ex.no),items=[];
   o.items.forEach((c,x)=>{const n=ex.ret[x]||0;if(!n)return;items.push({...c,qty:-n,rt:0});c.rt=(c.rt||0)+n;const i=D.inv.find(y=>y.id==c.id);if(i)i.qty+=n});
   ex.add.forEach(c=>{const i=ci(c);i.qty-=c.qty;items.push({id:i.id,name:i.name,size:i.size,sku:i.sku,supplier:i.supplier,brand:i.brand,type:i.type,cat:i.cat,cost:i.cost,price:i.price,qty:c.qty})});
   const t=items.reduce((a,c)=>a+c.qty*c.price,0),s={no:nextNo(),date:today(),time:new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}),cust:o.cust,ph:o.ph,pay:ex.pay,items,sub:t,ds:0,tx:0,total:t,ex:o.no};
-  D.sales.push(s);ex=null;save();vEx();showR(s)}
+  s.id=newId();D.sales.push(s);ex=null;save();vEx();showR(s)}
 
 function months(n){return [...Array(n)].map((_,i)=>{const d=new Date();d.setDate(1);d.setMonth(d.getMonth()-(n-1-i));return dstr(d).slice(0,7)})}
 const mLab=k=>new Date(k+'-15').toLocaleString('en',{month:'short',year:'2-digit'});
@@ -410,7 +410,8 @@ function bulkPay(f){const its=D.inv.filter(i=>SHOWN.includes(i.id));if(!its.leng
 function setSync(s){SYNC=s;['#syn','#syn2'].forEach(q=>{const e=$(q);if(e)e.textContent=s})}
 const J=o=>JSON.stringify(o,(k,v)=>v&&typeof v=='object'&&!Array.isArray(v)?Object.keys(v).sort().reduce((a,x)=>(a[x]=v[x],a),{}):v);
 const COLS=['inv','sales','buys','exp','cp'],dform=(c,r)=>c=='inv'?{...r,qty:undefined,q0:Q0[r.id]}:r;
-const nextNo=()=>(Math.floor(Math.max(0,...D.sales.map(s=>s.no))/10)+1)*10+DEV;
+const nextNo=()=>Math.max(0,...D.sales.map(s=>+s.no||0))+1;
+const newId=()=>'s'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 function setDev(v){v=Math.round(+v);if(!(v>=1&&v<=9)){alert('Use a number from 1 to 9.');return}DEV=v;try{localStorage.setItem('devno',v)}catch(e){}}
 function ensureIds(){D.exp=D.exp||[];D.cp=D.cp||[];D.sales.forEach(s=>{if(!s.id)s.id='s'+s.no});D.buys.forEach((b,x)=>{if(!b.id)b.id='b'+Date.now().toString(36)+x+Math.random().toString(36).slice(2,5)})}
 function persistLocal(){const put=o=>localStorage.setItem('shopdata',JSON.stringify(o));try{put(D)}catch(e){try{const cut=dstr(new Date(Date.now()-120*864e5)),f=a=>(a||[]).filter(x=>x.date>=cut);put({...D,sales:f(D.sales),buys:f(D.buys),exp:f(D.exp),cp:f(D.cp),trim:1})}catch(e2){}}}
